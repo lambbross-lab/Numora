@@ -309,9 +309,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const minimum = child === 0 ? 560 : 749;
       const maximum = child === 0 ? 1225 : child === 1 ? 1400 : 1575;
       const clampBenefit = value => Math.min(maximum, Math.max(minimum, value));
-      const first = m ? clampBenefit(base * .70) : 0;
-      const later = m ? clampBenefit(base * .60) : 0;
-      output(form, `<div class="big">${m} meses</div><div class="result-grid"><div><small>Primeros 180 días</small>${fmt(first)}</div><div><small>Desde el día 181</small>${fmt(later)}</div><div><small>Mínimo 2026 aplicado</small>${fmt(minimum)}</div><div><small>Máximo 2026 aplicado</small>${fmt(maximum)}</div></div><p class="microcopy">${m ? 'Cuantía bruta orientativa antes de deducciones, aplicando los topes SEPE 2026 según hijos a cargo.' : 'Con menos de 360 días cotizados no se genera esta prestación contributiva; pueden existir otros subsidios.'}</p>`);
+      if (!base) {
+        output(form, '<p>Introduce una base reguladora mensual superior a 0 €.</p>');
+      } else if (!m) {
+        output(form, '<div class="big">0 meses</div><p>Con menos de 360 días cotizados no se genera esta prestación contributiva; pueden existir otros subsidios.</p>');
+      } else {
+        const firstDays = Math.min(m * 30, 180);
+        const later = m > 6 ? `<div><small>Desde el día 181 (hasta el día ${m * 30})</small>${fmt(clampBenefit(base * .60))}</div>` : '';
+        output(form, `<div class="big">${m} meses</div><div class="result-grid"><div><small>Primeros ${firstDays} días</small>${fmt(clampBenefit(base * .70))}</div>${later}<div><small>Tope mínimo mensual 2026</small>${fmt(minimum)}</div><div><small>Tope máximo mensual 2026</small>${fmt(maximum)}</div></div><p class="microcopy">Cuantías brutas mensuales orientativas. Los topes indicados corresponden a jornada completa; no se calculan deducciones ni parcialidad.</p>`);
+      }
     }
 
     if (t === 'vacaciones') {
