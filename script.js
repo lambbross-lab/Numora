@@ -248,45 +248,48 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (t === 'despido') {
       const fd = new FormData(form);
-      const salary = Math.max(0, num(form, 'salary'));
-      const start = new Date(fd.get('start'));
-      const end = new Date(fd.get('end'));
+      const salary = num(form, 'salary');
+      const start = parseIsoDate(fd.get('start'));
+      const end = parseIsoDate(fd.get('end'));
       const type = fd.get('type') || 'objective';
-      const daySalary = salary / 365;
-      if (!salary || isNaN(start) || isNaN(end) || end < start) {
+      if (!(salary > 0) || !start || !end || end < start ||
+          start.toISOString().slice(0, 10) !== fd.get('start') ||
+          end.toISOString().slice(0, 10) !== fd.get('end')) {
         output(form, '<p>Revisa salario y fechas.</p>');
       } else {
-        const yearMs = 365.2425 * 86400000;
-        const totalYears = (end - start + 86400000) / yearMs;
-        let daysOfComp = 0;
-        let cap = 0;
-        let detail = '';
-        if (type === 'objective') {
-          daysOfComp = totalYears * 20;
-          cap = salary;
-          detail = '20 días por año, con máximo de 12 mensualidades.';
-        } else {
-          const reform = new Date('2012-02-12T00:00:00');
+        // Criterio CGPJ: fechas inclusivas, meses de servicio y módulo diario anual / 365.
+        const monthsBetween = (a, b) => b < a ? 0 : Math.max(1,
+          (b.getUTCFullYear() - a.getUTCFullYear()) * 12 +
+          b.getUTCMonth() - a.getUTCMonth() +
+          (b.getUTCDate() >= a.getUTCDate() ? 1 : 0));
+        const totalMonths = monthsBetween(start, end);
+        const daySalary = salary / 365;
+        let daysOfComp = totalMonths * 20 / 12;
+        let capDays = 360;
+        let detail = '20 días por año, con un límite de 360 días de salario (12 mensualidades).';
+        let breakdown = '';
+        if (type !== 'objective') {
+          const reform = new Date(Date.UTC(2012, 1, 12));
+          const lastPre = new Date(Date.UTC(2012, 1, 11));
           if (start < reform) {
-            const preEnd = end < reform ? end : reform;
-            const preYears = Math.max(0, (preEnd - start) / yearMs);
-            const postYears = end > reform ? (end - reform + 86400000) / yearMs : 0;
-            const preDays = preYears * 45;
-            const postDays = postYears * 33;
+            const preMonths = monthsBetween(start, end < reform ? end : lastPre);
+            const postMonths = monthsBetween(reform, end);
+            const preDays = preMonths * 45 / 12;
+            const postDays = postMonths * 33 / 12;
             daysOfComp = preDays + postDays;
-            const generalCapDays = 720;
-            const transitionalCapDays = preDays > generalCapDays ? Math.min(preDays, 1260) : generalCapDays;
-            cap = daySalary * transitionalCapDays;
-            detail = 'Tramo transitorio: 45 días/año antes del 12/02/2012 y 33 días/año después, con los límites legales.';
+            capDays = Math.min(1260, Math.max(720, preDays));
+            detail = '45 días/año hasta el 11/02/2012 y 33 desde el 12/02/2012. Límite general de 720 días de salario, ampliable por el tramo antiguo hasta 1.260 días.';
+            breakdown = `<div><small>Meses antes de la reforma</small>${preMonths}</div><div><small>Meses desde la reforma</small>${postMonths}</div>`;
           } else {
-            daysOfComp = totalYears * 33;
-            cap = salary * 2;
-            detail = '33 días por año, con máximo de 24 mensualidades.';
+            daysOfComp = totalMonths * 33 / 12;
+            capDays = 720;
+            detail = '33 días por año, con un límite de 720 días de salario (24 mensualidades).';
           }
         }
         const raw = daySalary * daysOfComp;
+        const cap = daySalary * capDays;
         const compensation = Math.min(raw, cap);
-        output(form, `<div class="big">${fmt(compensation)}</div><div class="result-grid"><div><small>Salario día</small>${fmt(daySalary)}</div><div><small>Antigüedad aprox.</small>${totalYears.toFixed(2)} años</div><div><small>Indemnización antes de tope</small>${fmt(raw)}</div><div><small>Tope aplicado</small>${fmt(cap)}</div></div><p class="microcopy">${detail} Estimación orientativa: el cálculo jurídico exacto puede prorratear periodos por meses y depender del salario regulador.</p>`);
+        output(form, `<div class="big">${fmt(compensation)}</div><div class="result-grid"><div><small>Salario día</small>${fmt(daySalary)}</div><div><small>Meses de servicio</small>${totalMonths}</div>${breakdown}<div><small>Indemnización antes de tope</small>${fmt(raw)}</div><div><small>Límite legal</small>${fmt(cap)}</div></div><p class="microcopy">${detail} Cálculo orientativo por meses, con ambas fechas incluidas. Los tramos se computan por separado cuando corresponde. El resultado depende del salario regulador y de las circunstancias del contrato.</p>`);
       }
     }
 
